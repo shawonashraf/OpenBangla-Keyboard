@@ -114,7 +114,7 @@ fn installer_uses_embedded_data_with_destdir() {
     );
 
     let ibus_xml = fs::read_to_string(prefix.join("share/ibus/component/openbangla.xml")).unwrap();
-    assert!(ibus_xml.contains("<version>2.0.0</version>"));
+    assert!(ibus_xml.contains("<version>3.0.0</version>"));
     assert!(ibus_xml
         .contains("<exec>/opt/openbangla/share/openbangla-keyboard/ibus-openbangla --ibus</exec>"));
     assert!(ibus_xml.contains(
