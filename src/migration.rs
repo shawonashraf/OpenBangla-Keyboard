@@ -101,6 +101,28 @@ pub fn migrate_legacy(
     user: &Path,
     settings: &mut Settings,
 ) -> Result<MigrationReport, MigrationError> {
+    migrate_legacy_inner(home, user, settings, || {})
+}
+
+/// Test seam: like [`migrate_legacy`], but runs `before_final_scan` after all
+/// legacy files are handled and just before the tree is re-scanned, so tests
+/// can deterministically simulate entries created or changed during migration.
+#[doc(hidden)]
+pub fn migrate_legacy_with_hook(
+    home: &Path,
+    user: &Path,
+    settings: &mut Settings,
+    before_final_scan: impl FnOnce(),
+) -> Result<MigrationReport, MigrationError> {
+    migrate_legacy_inner(home, user, settings, before_final_scan)
+}
+
+fn migrate_legacy_inner(
+    home: &Path,
+    user: &Path,
+    settings: &mut Settings,
+    before_final_scan: impl FnOnce(),
+) -> Result<MigrationReport, MigrationError> {
     let mut report = MigrationReport::default();
     if !settings.previous_user_data_remains {
         return Ok(report);
@@ -143,6 +165,8 @@ pub fn migrate_legacy(
             }
         }
     }
+
+    before_final_scan();
 
     // Revalidate after all migration work. There is deliberately no recursive
     // deletion: entries created or changed during migration are preserved.

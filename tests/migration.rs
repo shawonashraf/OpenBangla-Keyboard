@@ -3,11 +3,12 @@ use std::{
     path::{Path, PathBuf},
     process,
     sync::atomic::{AtomicUsize, Ordering},
-    thread,
-    time::Duration,
 };
 
-use openbangla_keyboard::{migration::migrate_legacy, settings::Settings};
+use openbangla_keyboard::{
+    migration::{migrate_legacy, migrate_legacy_with_hook},
+    settings::Settings,
+};
 
 static NEXT_DIR: AtomicUsize = AtomicUsize::new(0);
 
@@ -122,26 +123,18 @@ fn migration_preserves_entries_created_after_initial_scan() {
     fs::create_dir_all(&home).unwrap();
     let legacy = make_legacy(&home);
     let late_path = legacy.join("Layouts").join("late.json");
-    let writer_late_path = late_path.clone();
-    let writer_legacy = legacy.clone();
-    let destination = user.join("autocorrect.json");
-    let writer = thread::spawn(move || {
-        // Wait for the first copy, then change that source and add a
-        // known-looking file while the later layout conversion is running.
-        for _ in 0..2_000 {
-            if destination.exists() || !writer_legacy.exists() {
-                break;
-            }
-            thread::sleep(Duration::from_millis(1));
-        }
-        fs::write(writer_legacy.join("autocorrect.json"), "changed after copy").unwrap();
-        fs::write(&writer_late_path, "late").unwrap();
-    });
+    let hook_legacy = legacy.clone();
+    let hook_late_path = late_path.clone();
     let mut settings = Settings::default();
 
-    let result = migrate_legacy(&home, &user, &mut settings);
-    writer.join().unwrap();
-    let report = result.unwrap();
+    // The hook runs after the initial scan and all copies, just before the
+    // final re-validation, so the late entries land deterministically instead
+    // of racing a writer thread against the scan.
+    let report = migrate_legacy_with_hook(&home, &user, &mut settings, || {
+        fs::write(hook_legacy.join("autocorrect.json"), "changed after copy").unwrap();
+        fs::write(&hook_late_path, "late").unwrap();
+    })
+    .unwrap();
 
     assert!(late_path.is_file());
     assert!(legacy.join("Layouts").join("old.json").is_file());
